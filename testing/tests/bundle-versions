@@ -1,0 +1,45 @@
+# @TEST-DOC: A bundle holds the files of the version the manifest asks for, be it a branch other than the default one, a tag or a commit, and it can be unbundled.
+# @TEST-EXEC: bash %INPUT
+# @TEST-EXEC: zkg bundle test.bundle --manifest manifest.txt
+# @TEST-EXEC: mkdir bundled && tar -xzf test.bundle -C bundled
+# @TEST-EXEC: for p in foo bar baz qux; do echo "$p: $(cat bundled/$p/__load__.zeek)"; done > bundled.out
+# @TEST-EXEC: btest-diff bundled.out
+# @TEST-EXEC: zkg unbundle test.bundle
+# @TEST-EXEC: zkg list installed | sed 's/[0-9a-f]\{40\}/<commit>/' > installed.out
+# @TEST-EXEC: btest-diff installed.out
+# @TEST-EXEC: for p in foo bar baz qux; do echo "$p: $(cat scripts/$p/__load__.zeek)"; done > installed-scripts.out
+# @TEST-EXEC: btest-diff installed-scripts.out
+
+default_branch_name=$( cd packages/baz && git rev-parse --abbrev-ref HEAD )
+
+# A branch that is not the default one, with the default branch ahead of it.
+cd packages/foo
+git checkout -b other-branch
+echo 'print "foo other-branch";' > __load__.zeek
+git commit -am 'other branch'
+git checkout main
+echo 'print "foo main";' > __load__.zeek
+git commit -am 'main moves on'
+
+# A tag that is older than the head of the default branch.
+cd ../bar
+echo 'print "bar 1.0.0";' > __load__.zeek
+git commit -am 'new stuff'
+git tag -a 1.0.0 -m 1.0.0
+echo 'print "bar head";' > __load__.zeek
+git commit -am 'new stuff'
+
+# A commit that is older than the head of the default branch.
+cd ../qux
+echo 'print "qux commit";' > __load__.zeek
+git commit -am 'new stuff'
+qux_commit=$(git rev-parse HEAD)
+echo 'print "qux head";' > __load__.zeek
+git commit -am 'new stuff'
+
+cd ../..
+echo "[bundle]" > manifest.txt
+echo "foo = other-branch" >> manifest.txt
+echo "bar = 1.0.0" >> manifest.txt
+echo "baz = ${default_branch_name}" >> manifest.txt
+echo "qux = ${qux_commit}" >> manifest.txt
