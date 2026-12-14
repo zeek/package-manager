@@ -158,3 +158,27 @@ class TestBuildInfoDiskCache:
             manager.discover_builtin_packages()
 
         mock_check_output.assert_called_once()
+
+
+class TestBuiltinDiscovery:
+    """Built-in packages are only discovered when they are used (#201)."""
+
+    def test_not_discovered_on_init(self, tmp_path: Path) -> None:
+        with patch.object(
+            Manager,
+            "discover_builtin_packages",
+            return_value=[],
+        ) as discover:
+            manager = Manager(
+                state_dir=str(tmp_path / "state"),
+                script_dir=str(tmp_path / "scripts"),
+                plugin_dir=str(tmp_path / "plugins"),
+            )
+            discover.assert_not_called()
+
+            manager.installed_packages(include_builtin=False)
+            discover.assert_not_called()
+
+            manager.installed_packages()
+            manager.installed_packages()
+            discover.assert_called_once()

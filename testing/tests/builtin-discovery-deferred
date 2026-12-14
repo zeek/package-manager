@@ -1,0 +1,23 @@
+# @TEST-DOC: Commands that do not show built-in packages do not look for a zeek executable, so they do not warn when there is none.
+#
+# @TEST-EXEC: bash %INPUT
+# @TEST-EXEC: btest-diff no-warning.err
+# @TEST-EXEC: TEST_DIFF_CANONIFIER=$SCRIPTS/diff-remove-timestamps btest-diff include-builtin.err
+
+# Drop every directory that holds a zeek executable from PATH.
+path=""
+IFS=: read -ra dirs <<<"$PATH"
+for d in "${dirs[@]}"; do
+    [ -x "$d/zeek" ] || path="$path:$d"
+done
+export PATH=${path#:}
+! command -v zeek
+
+# The commands the package website's updater runs.
+zkg refresh >/dev/null 2>>no-warning.err
+zkg list all --nodesc >/dev/null 2>>no-warning.err
+zkg config state_dir >/dev/null 2>>no-warning.err
+zkg info foo --json --nolocal --allvers >/dev/null 2>>no-warning.err
+
+# Asking for the built-in packages still needs zeek and warns without it.
+zkg list installed --include-builtin >/dev/null 2>include-builtin.err
