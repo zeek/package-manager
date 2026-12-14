@@ -161,6 +161,9 @@ During package installation, ``zkg`` places backups of user-tweakable files into
 to preserve the user's edits. During package source aggregation, ``zkg`` places
 temporary versions of ``aggregate.meta`` directly into ``$STATEDIR/scratch``.
 
+``zkg`` does not clean up ``$STATEDIR/scratch`` by itself. ``zkg
+--clean-scratch <command>`` empties it once the command finishes.
+
 Creation or unbundling of a package happens via ``$STATEDIR/scratch/bundle``, to
 compose or retrieve information about the bundle. The directory is deleted and
 re-created at the beginning of those operations:

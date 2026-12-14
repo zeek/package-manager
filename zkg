@@ -2515,6 +2515,12 @@ def top_level_parser() -> argparse.ArgumentParser:
         metavar="NAME=URL",
         help="Add an extra source.",
     )
+    top_parser.add_argument(
+        "--clean-scratch",
+        action="store_true",
+        help="Empty zkg's scratch directory (temporary package clones and"
+        " bundle files) when the command finishes.",
+    )
     return top_parser
 
 
@@ -3175,7 +3181,13 @@ def main() -> None:
     config = create_config(args, configfile)
     manager = create_manager(args, config)
 
-    args.run_cmd(manager, args, config, configfile)
+    try:
+        args.run_cmd(manager, args, config, configfile)
+    finally:
+        if args.clean_scratch:
+            # Commands exit through sys.exit() on errors, so clean up here.
+            for entry in os.listdir(manager.scratch_dir):
+                delete_path(os.path.join(manager.scratch_dir, entry))
 
 
 if __name__ == "__main__":

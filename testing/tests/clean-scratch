@@ -1,0 +1,17 @@
+# @TEST-DOC: --clean-scratch empties the scratch directory when the command finishes, also when it fails.
+#
+# @TEST-EXEC: bash %INPUT
+# @TEST-EXEC: btest-diff output
+
+scratch="$(zkg config state_dir)/scratch"
+
+zkg info foo >/dev/null
+echo "after info: $(ls "$scratch")" >>output
+
+zkg --clean-scratch info foo >/dev/null
+echo "after info --clean-scratch: $(ls "$scratch")" >>output
+
+zkg info foo >/dev/null
+zkg --clean-scratch install doesnotexist >/dev/null 2>&1 && echo "install unexpectedly succeeded" >>output
+echo "after failed install --clean-scratch: $(ls "$scratch")" >>output
+test -d "$scratch" && echo "scratch directory kept" >>output
