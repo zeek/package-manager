@@ -1257,9 +1257,10 @@ def cmd_purge(
 
 
 def outdated(manager: zeekpkg.Manager) -> list[str]:
+    # Built-in packages are never outdated.
     return [
         ipkg.package.qualified_name()
-        for ipkg in manager.installed_packages()
+        for ipkg in manager.installed_packages(include_builtin=False)
         if ipkg.status.is_outdated
     ]
 
@@ -1863,6 +1864,7 @@ def cmd_unpin(
 def _get_filtered_packages(
     manager: zeekpkg.Manager,
     category: str,
+    include_builtin: bool,
 ) -> (
     dict[str, Package]
     | dict[str, InstalledPackage]
@@ -1870,7 +1872,7 @@ def _get_filtered_packages(
 ):
     pkg_dict: dict[str, Package | InstalledPackage] = {}
 
-    for ipkg in manager.installed_packages():
+    for ipkg in manager.installed_packages(include_builtin=include_builtin):
         pkg_dict[ipkg.package.qualified_name()] = ipkg
 
     for pkg in manager.source_packages():
@@ -1924,7 +1926,11 @@ def cmd_list(
     config: configparser.ConfigParser,
     configfile: str,
 ) -> None:
-    filtered_pkgs = _get_filtered_packages(manager, args.category)
+    filtered_pkgs = _get_filtered_packages(
+        manager,
+        args.category,
+        args.include_builtin,
+    )
 
     for pkg_name, val in sorted(filtered_pkgs.items()):
         if isinstance(val, zeekpkg.InstalledPackage):
@@ -2022,6 +2028,7 @@ def cmd_info(
             for pkg_name, info in _get_filtered_packages(
                 manager,
                 args.package[0],
+                args.include_builtin,
             ).items():
                 if info.is_builtin() and not args.include_builtin:
                     continue

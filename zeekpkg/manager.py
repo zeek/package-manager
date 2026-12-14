@@ -268,7 +268,9 @@ class Manager:
         """
         LOG.debug("init Manager version %s", __version__)
         self.sources: dict[str, Source] = {}
-        self.installed_pkgs: dict[str, InstalledPackage] = {}
+        self._installed_pkgs: dict[str, InstalledPackage] = {}
+        # Built-in packages are added to the installed packages on first use.
+        self._builtin_pkgs_added = False
         self._builtin_packages: list[PackageInfo] | None = (
             None  # Cached Zeek built-in packages.
         )
@@ -306,14 +308,6 @@ class Manager:
             self._write_manifest()
 
         prev_script_dir, prev_plugin_dir, prev_bin_dir = self._read_manifest()
-
-        # Place all Zeek built-in packages into installed packages.
-        for info in self.discover_builtin_packages():
-            assert info.status
-            self.installed_pkgs[info.package.name] = InstalledPackage(
-                package=info.package,
-                status=info.status,
-            )
 
         refresh_bin_dir = False  # whether we need to updates link in bin_dir
         relocating_bin_dir = False  # whether bin_dir has relocated
@@ -377,6 +371,28 @@ class Manager:
         self._write_autoloader()
         make_symlink("packages.zeek", self.autoload_package)
 
+    @property
+    def installed_pkgs(self) -> dict[str, InstalledPackage]:
+        """Installed packages by name, including Zeek's built-in packages.
+
+        The built-in packages are discovered on first access, since that
+        needs a ``zeek`` executable and many commands never get here.
+        """
+        if not self._builtin_pkgs_added:
+            self._builtin_pkgs_added = True
+            for info in self.discover_builtin_packages():
+                assert info.status
+                self._installed_pkgs[info.package.name] = InstalledPackage(
+                    package=info.package,
+                    status=info.status,
+                )
+
+        return self._installed_pkgs
+
+    @installed_pkgs.setter
+    def installed_pkgs(self, value: dict[str, InstalledPackage]) -> None:
+        self._installed_pkgs = value
+
     def _write_autoloader(self) -> None:
         """Write the :file:`packages.zeek` loader script.
 
@@ -389,8 +405,10 @@ class Manager:
                 "# Do not make direct modifications here.\n"
             )
 
-            for ipkg in self.loaded_packages():
-                if self.has_scripts(ipkg):
+            # Built-in packages have no scripts in script_dir, so this does
+            # not need to discover them.
+            for _, ipkg in sorted(self._installed_pkgs.items()):
+                if ipkg.status.is_loaded and self.has_scripts(ipkg):
                     content += f"@load ./{ipkg.package.name}\n"
 
             f.write(content)
@@ -465,7 +483,8 @@ class Manager:
             data = json.load(f)
             version = data["manifest_version"]
             pkg_list = data["installed_packages"]
-            self.installed_pkgs = {}
+            self._installed_pkgs = {}
+            self._builtin_pkgs_added = False
 
             for dicts in pkg_list:
                 pkg_dict = dicts["package_dict"]
@@ -478,7 +497,7 @@ class Manager:
                 pkg_dict["canonical"] = True
                 pkg = Package(**pkg_dict)
                 status = PackageStatus(**status_dict)
-                self.installed_pkgs[pkg_name] = InstalledPackage(pkg, status)
+                self._installed_pkgs[pkg_name] = InstalledPackage(pkg, status)
 
             return data["script_dir"], data["plugin_dir"], data.get("bin_dir", None)
 
@@ -490,7 +509,7 @@ class Manager:
         """
         pkg_list = []
 
-        for _, installed_pkg in self.installed_pkgs.items():
+        for _, installed_pkg in self._installed_pkgs.items():
             if installed_pkg.is_builtin():
                 continue
 
@@ -722,8 +741,24 @@ class Manager:
 
         return None
 
-    def installed_packages(self) -> list[InstalledPackage]:
-        """Return list of :class:`.package.InstalledPackage`."""
+    def installed_packages(
+        self,
+        include_builtin: bool = True,
+    ) -> list[InstalledPackage]:
+        """Return list of :class:`.package.InstalledPackage`.
+
+        Args:
+            include_builtin (bool): whether to include Zeek's built-in
+                packages. Leaving them out avoids looking for a ``zeek``
+                executable when they have not been discovered yet.
+        """
+        if not include_builtin:
+            return [
+                ipkg
+                for _, ipkg in sorted(self._installed_pkgs.items())
+                if not ipkg.is_builtin()
+            ]
+
         return [ipkg for _, ipkg in sorted(self.installed_pkgs.items())]
 
     def installed_package_dependencies(self) -> dict[str, dict[str, str] | None]:
@@ -1302,14 +1337,7 @@ class Manager:
         Raises:
             IOError: if the package manifest file can't be written
         """
-        for ipkg in self.installed_packages():
-            if ipkg.is_builtin():
-                LOG.debug(
-                    'skipping refresh of built-in package "%s"',
-                    ipkg.package.name,
-                )
-                continue
-
+        for ipkg in self.installed_packages(include_builtin=False):
             clonepath = os.path.join(self.package_clonedir, ipkg.package.name)
             clone = git.Repo(clonepath)
             LOG.debug("fetch package %s", ipkg.package.qualified_name())
@@ -1922,15 +1950,16 @@ class Manager:
         version: str | None,
         prefer_installed: bool,
     ) -> PackageInfo:
-        # Handle built-in packages like installed packages
-        # but avoid looking up the repository information.
-        bpkg_info = self.find_builtin_package(pkg_path)
-        if prefer_installed and bpkg_info:
-            return bpkg_info
+        if prefer_installed:
+            # Handle built-in packages like installed packages
+            # but avoid looking up the repository information.
+            bpkg_info = self.find_builtin_package(pkg_path)
+            if bpkg_info:
+                return bpkg_info
 
-        ipkg = self.find_installed_package(pkg_path)
+        ipkg = self.find_installed_package(pkg_path) if prefer_installed else None
 
-        if prefer_installed and ipkg:
+        if ipkg:
             pkg_name = ipkg.package.name
             clonepath = os.path.join(self.package_clonedir, pkg_name)
             clone = git.Repo(clonepath)
