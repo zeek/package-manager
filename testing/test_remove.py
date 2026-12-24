@@ -3,12 +3,13 @@ import configparser
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
 
 
-def _load_zkg_module():
+def _load_zkg_module() -> ModuleType:
     zkg_path = Path(__file__).resolve().parent.parent / "zkg"
     loader = importlib.machinery.SourceFileLoader("zkg_cli_test", str(zkg_path))
     spec = importlib.util.spec_from_loader("zkg_cli_test", loader)
@@ -18,7 +19,7 @@ def _load_zkg_module():
     return module
 
 
-def _make_ipkg(name: str, qname: str, is_loaded: bool = False):
+def _make_ipkg(name: str, qname: str, is_loaded: bool = False) -> MagicMock:
     ipkg = MagicMock()
     ipkg.is_builtin.return_value = False
     ipkg.package.name = name
@@ -27,7 +28,7 @@ def _make_ipkg(name: str, qname: str, is_loaded: bool = False):
     return ipkg
 
 
-def _make_manager(pkg_b, pkg_a):
+def _make_manager(pkg_b: MagicMock, pkg_a: MagicMock) -> MagicMock:
     manager = MagicMock()
     installed = {
         pkg_b.package.name: pkg_b,
@@ -46,11 +47,17 @@ def _make_manager(pkg_b, pkg_a):
     return manager
 
 
-def _make_args(packages, force=False, nodeps=False):
+def _make_args(
+    packages: list[str],
+    force: bool = False,
+    nodeps: bool = False,
+) -> argparse.Namespace:
     return argparse.Namespace(package=packages, force=force, nodeps=nodeps)
 
 
-def test_remove_depended_package_aborts_on_default_no(monkeypatch):
+def test_remove_depended_package_aborts_on_default_no(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     zkg = _load_zkg_module()
     pkg_b = _make_ipkg("B", "/foo/B", is_loaded=False)
     pkg_a = _make_ipkg("A", "/foo/A", is_loaded=False)
@@ -59,7 +66,7 @@ def test_remove_depended_package_aborts_on_default_no(monkeypatch):
     prompts = []
     responses = iter(["", ""])  # Enter on Proceed? (yes), Enter on remove anyway? (no)
 
-    def fake_input(prompt):
+    def fake_input(prompt: str) -> str:
         prompts.append(prompt)
         return next(responses)
 
@@ -74,7 +81,9 @@ def test_remove_depended_package_aborts_on_default_no(monkeypatch):
     manager.unload.assert_not_called()
 
 
-def test_remove_depended_package_proceeds_on_explicit_yes(monkeypatch):
+def test_remove_depended_package_proceeds_on_explicit_yes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     zkg = _load_zkg_module()
     pkg_b = _make_ipkg("B", "/foo/B", is_loaded=True)
     pkg_a = _make_ipkg("A", "/foo/A", is_loaded=True)
@@ -89,7 +98,9 @@ def test_remove_depended_package_proceeds_on_explicit_yes(monkeypatch):
     manager.remove.assert_called_once_with("/foo/B")
 
 
-def test_remove_both_depender_and_dependency_skips_extra_prompt(monkeypatch):
+def test_remove_both_depender_and_dependency_skips_extra_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     zkg = _load_zkg_module()
     pkg_b = _make_ipkg("B", "/foo/B")
     pkg_a = _make_ipkg("A", "/foo/A")
@@ -97,7 +108,7 @@ def test_remove_both_depender_and_dependency_skips_extra_prompt(monkeypatch):
 
     prompts = []
 
-    def fake_input(prompt):
+    def fake_input(prompt: str) -> str:
         prompts.append(prompt)
         return "y"
 
@@ -109,7 +120,9 @@ def test_remove_both_depender_and_dependency_skips_extra_prompt(monkeypatch):
     assert manager.remove.call_count == 2
 
 
-def test_remove_depended_package_force_and_nodeps_skip_extra_prompt(monkeypatch):
+def test_remove_depended_package_force_and_nodeps_skip_extra_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     zkg = _load_zkg_module()
     pkg_b = _make_ipkg("B", "/foo/B")
     pkg_a = _make_ipkg("A", "/foo/A")
@@ -131,7 +144,12 @@ def test_remove_depended_package_force_and_nodeps_skip_extra_prompt(monkeypatch)
     # --nodeps only asks Proceed?
     manager_nodeps = _make_manager(pkg_b, pkg_a)
     prompts = []
-    monkeypatch.setattr("builtins.input", lambda p: (prompts.append(p), "y")[1])
+
+    def record_prompt(prompt: str) -> str:
+        prompts.append(prompt)
+        return "y"
+
+    monkeypatch.setattr("builtins.input", record_prompt)
     zkg.cmd_remove(
         manager_nodeps,
         _make_args(["B"], nodeps=True),
