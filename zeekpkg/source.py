@@ -148,6 +148,8 @@ class Source:
 
                 if parser.has_section(agg_key):
                     metadata = dict(parser.items(agg_key))
+                elif parser.has_section(f"{agg_key}.git"):
+                    metadata = dict(parser.items(f"{agg_key}.git"))
 
                 package = Package(
                     git_url=url,

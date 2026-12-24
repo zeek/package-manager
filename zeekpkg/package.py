@@ -30,9 +30,15 @@ LEGACY_PLUGIN_MAGIC_FILE = "__bro_plugin__"
 LEGACY_PLUGIN_MAGIC_FILE_DISABLED = "__bro_plugin__.disabled"
 
 
+def _strip_git_suffix(name: str) -> str:
+    if len(name) > 4 and name.endswith(".git"):
+        return name[:-4]
+    return name
+
+
 def name_from_path(path: str) -> str:
     """Returns the name of a package given a path to its git repository."""
-    return canonical_url(path).split("/")[-1]
+    return _strip_git_suffix(canonical_url(path).split("/")[-1])
 
 
 def canonical_url(path: str) -> str:
@@ -583,18 +589,30 @@ class Package:
             pkg_path = self.qualified_name()
             pkg_path_parts = pkg_path.split("/")
 
+            if len(path_parts) > len(pkg_path_parts):
+                return False
+
             for i, part in reversed(list(enumerate(path_parts))):
                 ri = i - len(path_parts)
+                target = pkg_path_parts[ri]
 
-                if part != pkg_path_parts[ri]:
+                if ri == -1:
+                    part = _strip_git_suffix(part)
+                    target = _strip_git_suffix(target)
+
+                if part != target:
                     return False
 
             return True
 
-        if len(path_parts) == 1 and path_parts[-1] == self.name:
+        if len(path_parts) == 1 and _strip_git_suffix(
+            path_parts[-1],
+        ) == _strip_git_suffix(self.name):
             return True
 
-        return path == self.git_url
+        return path == self.git_url or _strip_git_suffix(
+            canonical_url(path),
+        ) == _strip_git_suffix(self.git_url)
 
 
 def make_builtin_package(
