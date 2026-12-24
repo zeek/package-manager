@@ -1138,15 +1138,25 @@ def cmd_remove(
         packages_to_remove.append(ipkg)
 
     dependers_to_unload = set()
+    depended_on: dict[str, list[str]] = {}
 
     if not args.nodeps:
         for ipkg in packages_to_remove:
+            depender_names: list[str] = []
             for pkg_name in manager.list_depender_pkgs(ipkg.package.name):
-                ipkg = manager.find_installed_package(pkg_name)
+                dep_ipkg = manager.find_installed_package(pkg_name)
 
-                if ipkg and not package_will_be_removed(ipkg.package.name):
-                    if ipkg.status.is_loaded:
-                        dependers_to_unload.add(ipkg.package.name)
+                if dep_ipkg and not package_will_be_removed(
+                    dep_ipkg.package.name,
+                ):
+                    depender_names.append(dep_ipkg.package.qualified_name())
+                    if dep_ipkg.status.is_loaded:
+                        dependers_to_unload.add(dep_ipkg.package.name)
+
+            if depender_names:
+                depended_on[ipkg.package.qualified_name()] = sorted(
+                    depender_names,
+                )
 
     if not args.force:
         print("The following packages will be REMOVED:")
@@ -1168,6 +1178,14 @@ def cmd_remove(
 
         if not confirmation_prompt("Proceed?"):
             return
+
+        for pkg_name, dependers in depended_on.items():
+            dependers_str = ", ".join(dependers)
+            if not confirmation_prompt(
+                f"Package {pkg_name} is required by {dependers_str}, remove anyway?",
+                default_to_yes=False,
+            ):
+                return
 
     for pkg_name in sorted(dependers_to_unload):
         ipkg = manager.find_installed_package(pkg_name)
