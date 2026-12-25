@@ -1,0 +1,23 @@
+# This test verifies that a local template in Git detached HEAD state can be
+# used, and records the same version information as when on a branch.
+# See https://github.com/zeek/package-manager/issues/145.
+#
+# Loading a template writes bytecode into the template tree, which would make
+# the repository dirty; zkg does not record a version for dirty templates.
+# Disable bytecode writes so the comparison reflects a clean checkout.
+
+# Record the commit message for a template on a branch, for comparison.
+# @TEST-EXEC: PYTHONDONTWRITEBYTECODE=1 zkg create --force --packagedir out-branch --template templates/foo --user-var name=test
+# @TEST-EXEC: git -C out-branch log -1 --format=%B > commit-msg.branch
+
+# Same template, now in detached HEAD state.
+# @TEST-EXEC: git -C templates/foo checkout --detach
+# @TEST-EXEC: PYTHONDONTWRITEBYTECODE=1 zkg create --force --packagedir out-detached --template templates/foo --user-var name=test
+# @TEST-EXEC: git -C out-detached log -1 --format=%B > commit-msg.detached
+# @TEST-EXEC: PYTHONDONTWRITEBYTECODE=1 zkg template info --json --jsonpretty 4 templates/foo > output.json
+
+# The detached template must record the same version/commit as the branch.
+# @TEST-EXEC: diff commit-msg.branch commit-msg.detached > commit-msg.diff
+# @TEST-EXEC: btest-diff commit-msg.diff
+# @TEST-EXEC: TEST_DIFF_CANONIFIER="$SCRIPTS/diff-remove-zkg-version | $SCRIPTS/diff-remove-template-commit" btest-diff commit-msg.detached
+# @TEST-EXEC: btest-diff output.json

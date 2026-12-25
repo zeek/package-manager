@@ -1,0 +1,13 @@
+#! /usr/bin/env bash
+#
+# Replace the abbreviated template commit hashes in a package's initial
+# commit message with a placeholder, since they change on every test run.
+
+# Get us "modern" regexps with sed.
+if [ `uname` == "Linux" ]; then
+   sed="sed -r"
+else
+   sed="sed -E"
+fi
+
+$sed -e 's/\b[0-9a-f]{8}\b/xxxxxxxx/g'

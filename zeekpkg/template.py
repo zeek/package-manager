@@ -112,9 +112,9 @@ class Template:
             try:
                 repo = git.Repo(template)
                 if not repo.is_dirty():
-                    ref = repo.head.ref
-                    assert hasattr(ref, "commit")
-                    version = ref.commit.hexsha[:8]
+                    # Use the commit directly: accessing head.ref raises
+                    # a TypeError when HEAD is detached.
+                    version = repo.head.commit.hexsha[:8]
             except git.InvalidGitRepositoryError:
                 pass
             templatedir = template
@@ -394,9 +394,9 @@ class Template:
         """
         try:
             if self._repo:
-                ref = self._repo.head.ref
-                assert hasattr(ref, "commit")
-                return str(ref.commit.hexsha)
+                # Use the commit directly: accessing head.ref raises
+                # a TypeError when HEAD is detached.
+                return str(self._repo.head.commit.hexsha)
         except Exception:
             pass
 
