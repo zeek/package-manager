@@ -10,4 +10,13 @@ else
    sed="sed -E"
 fi
 
-$sed -e 's/\b[0-9a-f]{8}\b/xxxxxxxx/g'
+# \b is a GNU extension and is not a word boundary in BSD/macOS sed, so match
+# the boundaries explicitly: pad the line, replace each 8-hex-digit word that is
+# delimited by non-word characters, then drop the padding. The loop repeats
+# because two hashes can share one delimiter.
+$sed -e 's/^/ /' -e 's/$/ /' \
+     -e ':a' \
+     -e 's/([^[:alnum:]_])([0-9a-f]{8})([^[:alnum:]_])/\1########\3/' \
+     -e 'ta' \
+     -e 's/########/xxxxxxxx/g' \
+     -e 's/^ //' -e 's/ $//'
